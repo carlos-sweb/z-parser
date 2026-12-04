@@ -1,6 +1,6 @@
 .{
     .name = .zparser,
-    .version = "0.1.4",
+    .version = "0.1.5",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x4b0432cba6697fb9,
     .description = "ECMAScript expression parser (ECMA-262 section 13) in Zig",
@@ -12,8 +12,8 @@
     },
     .dependencies = .{
         .zlexer = .{
-            .url = "https://github.com/carlos-sweb/z-lexer/archive/refs/tags/v0.1.2.tar.gz",
-            .hash = "zlexer-0.1.2-MGWO99X7AADWX3SeJ3qN1WS248hb-qnK4hqHJE3eSgVR",
+            .url = "https://github.com/carlos-sweb/z-lexer/archive/refs/tags/v0.1.3.tar.gz",
+            .hash = "zlexer-0.1.3-MGWO99X7AABL1KFK2C33GuqdHQvK-eW_JGbrSEMGwi6r",
         },
     },
 }
