@@ -180,3 +180,46 @@ test "import.meta meta-property" {
     p3.import_meta_allowed = true;
     try testing.expectError(zparser.ParseError.UnexpectedToken, p3.parseExpression());
 }
+
+test "dynamic import() call syntax and grammar constraints" {
+    try helpers.parseAndCheck("import('./a.js')", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .import_call);
+            try testing.expect(node.data.import_call.options == null);
+        }
+    }.check);
+    try helpers.parseAndCheck("import('./a.js',)", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .import_call);
+            try testing.expect(node.data.import_call.options == null);
+        }
+    }.check);
+    try helpers.parseAndCheck("import('./a.js', { with: { type: 'json' } },)", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .import_call);
+            try testing.expect(node.data.import_call.options != null);
+        }
+    }.check);
+    try helpers.parseAndCheck("import('./a.js')()", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .call);
+            try testing.expect(node.data.call.callee.data == .import_call);
+        }
+    }.check);
+    try helpers.parseAndCheck("import('./a.js')`tpl`", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .tagged_template);
+            try testing.expect(node.data.tagged_template.tag.data == .import_call);
+        }
+    }.check);
+
+    try helpers.expectParseError("import()", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import(...x)", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import(a, ...b)", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import(a, b, c)", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("new import('./a.js')", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("new import('./a.js').then", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import('./a.js') = 1", zparser.ParseError.InvalidAssignmentTarget);
+    try helpers.expectParseError("import('./a.js')++", zparser.ParseError.InvalidAssignmentTarget);
+    try helpers.expectParseError("++import('./a.js')", zparser.ParseError.InvalidAssignmentTarget);
+}

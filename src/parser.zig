@@ -921,15 +921,45 @@ pub const Parser = struct {
         } else if (self.current.type == .keyword_import) {
             const start = self.current.start;
             try self.advance();
-            if (self.current.type != .punct_dot) return ParseError.UnexpectedToken;
-            try self.advance();
-            if (self.current.type != .identifier or (self.current.end - self.current.start) != 4 or !std.mem.eql(u8, self.current.lexeme, "meta")) {
+            if (self.current.type == .punct_dot) {
+                try self.advance();
+                if (self.current.type != .identifier or (self.current.end - self.current.start) != 4 or !std.mem.eql(u8, self.current.lexeme, "meta")) {
+                    return ParseError.UnexpectedToken;
+                }
+                if (!self.import_meta_allowed) return ParseError.UnexpectedToken;
+                const end = self.current.end;
+                try self.advance();
+                base = try self.newNode(start, end, .{ .import_meta = {} });
+            } else if (self.current.type == .punct_lparen) {
+                // ECMA-262 13.3.10 ImportCall is a CallExpression, not a
+                // MemberExpression (`new import(x)` is a SyntaxError).
+                if (!allow_calls) return ParseError.UnexpectedToken;
+                try self.advance(); // consume '('
+                if (self.current.type == .punct_rparen or self.current.type == .punct_ellipsis) {
+                    return ParseError.UnexpectedToken;
+                }
+                const specifier = try self.parseAssignment();
+                var options: ?*Node = null;
+                if (self.current.type == .punct_comma) {
+                    try self.advance(); // consume ','
+                    if (self.current.type != .punct_rparen) {
+                        if (self.current.type == .punct_ellipsis) {
+                            return ParseError.UnexpectedToken;
+                        }
+                        options = try self.parseAssignment();
+                        if (self.current.type == .punct_comma) {
+                            try self.advance(); // optional trailing comma
+                        }
+                    }
+                }
+                const rparen = try self.expect(.punct_rparen);
+                base = try self.newNode(start, rparen.end, .{ .import_call = .{
+                    .specifier = specifier,
+                    .options = options,
+                } });
+            } else {
                 return ParseError.UnexpectedToken;
             }
-            if (!self.import_meta_allowed) return ParseError.UnexpectedToken;
-            const end = self.current.end;
-            try self.advance();
-            base = try self.newNode(start, end, .{ .import_meta = {} });
         } else {
             base = try self.parsePrimary();
         }

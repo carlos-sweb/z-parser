@@ -161,4 +161,7 @@ pub const NodeData = union(enum) {
     /// `import.meta` meta-property (ECMA-262 13.3.12.1). Only valid inside
     /// ES Modules (`Parser.import_meta_allowed`).
     import_meta: void,
+    /// Dynamic `import(specifier[, options])` call (ECMA-262 13.3.10).
+    /// Always a CallExpression (never valid as a `new` callee or assignment target).
+    import_call: struct { specifier: *Node, options: ?*Node = null },
 };
