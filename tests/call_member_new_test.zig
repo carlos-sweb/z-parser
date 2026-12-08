@@ -249,4 +249,10 @@ test "await keyword restrictions when await_allowed is true" {
     var p_prop = try zparser.Parser.init(alloc, "({ await: 1 }).await");
     p_prop.await_allowed = true;
     _ = try p_prop.parseExpression();
+
+    var p_re = try zparser.Parser.init(alloc, "await /x.y/g");
+    p_re.await_allowed = true;
+    const n_re = try p_re.parseExpression();
+    try testing.expect(n_re.data == .await_expr);
+    try testing.expect(n_re.data.await_expr.data == .regex_literal);
 }

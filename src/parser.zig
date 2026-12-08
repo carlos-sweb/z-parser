@@ -768,7 +768,7 @@ pub const Parser = struct {
             std.mem.eql(u8, self.current.lexeme, "await"))
         {
             const start = self.current.start;
-            try self.advance();
+            try self.advanceWithContext(.regex_allowed);
             const operand = try self.parseUnary();
             return self.newNode(start, operand.end, .{ .await_expr = operand });
         }
