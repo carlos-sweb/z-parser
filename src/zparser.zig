@@ -30,6 +30,7 @@ pub const MethodKind = parser_mod.MethodKind;
 pub const Parser = parser_mod.Parser;
 pub const ParseError = parser_mod.ParseError;
 pub const isValidAssignmentPattern = parser_mod.isValidAssignmentPattern;
+pub const formatBigIntKey = parser_mod.formatBigIntKey;
 pub const FunctionHooks = parser_mod.FunctionHooks;
 pub const FunctionHookResult = parser_mod.FunctionHookResult;
 

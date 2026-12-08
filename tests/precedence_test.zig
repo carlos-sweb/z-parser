@@ -132,3 +132,23 @@ test "precedence composition matches V8 (Node-verified): 2 + 3 * 4 ** 2 === 50" 
         }
     }.check);
 }
+
+test "exponentiation allows UpdateExpression as base but rejects UnaryExpression" {
+    const valid = [_]struct { src: []const u8, op: zparser.UnaryOp }{
+        .{ .src = "++a ** 2", .op = .pre_inc },
+        .{ .src = "--a ** 2", .op = .pre_dec },
+        .{ .src = "a++ ** 2", .op = .post_inc },
+        .{ .src = "a-- ** 2", .op = .post_dec },
+    };
+    for (valid) |v| {
+        try helpers.parseAndCheck(v.src, v.op, struct {
+            fn check(expected_op: zparser.UnaryOp, node: *zparser.Node) !void {
+                try expectBinary(node, .pow);
+                try testing.expect(node.data.binary.left.data == .unary);
+                try testing.expectEqual(expected_op, node.data.binary.left.data.unary.op);
+            }
+        }.check);
+    }
+    try helpers.expectParseError("-a ** 2", zparser.ParseError.InvalidExponentiationOperand);
+    try helpers.expectParseError("!a ** 2", zparser.ParseError.InvalidExponentiationOperand);
+}

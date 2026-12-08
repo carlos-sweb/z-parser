@@ -309,7 +309,7 @@ fn containsCoverInitName(node: *const Node) bool {
     };
 }
 
-fn formatBigIntKey(arena: Allocator, raw: []const u8) ParseError![]const u8 {
+pub fn formatBigIntKey(arena: Allocator, raw: []const u8) ParseError![]const u8 {
     var s = raw;
     if (s.len > 0 and (s[s.len - 1] == 'n' or s[s.len - 1] == 'N')) {
         s = s[0 .. s.len - 1];
@@ -438,6 +438,13 @@ pub const Parser = struct {
     /// it, via the lexer-position rewind idiom (checkpoint the lexer +
     /// `current`, advance once, read, restore everything).
     pub fn peekNextType(self: *Parser) ParseError!TokenType {
+        return (try self.peekNextToken()).type;
+    }
+
+    /// Peeks the full `Token` *after* `self.current` without consuming
+    /// it, via the lexer-position rewind idiom (checkpoint the lexer +
+    /// `current`, advance once, read, restore everything).
+    pub fn peekNextToken(self: *Parser) ParseError!Token {
         const saved_lexer = self.lexer.checkpoint();
         const saved_current = self.current;
         const saved_inv = self.current_template_invalid_escape;
@@ -447,7 +454,7 @@ pub const Parser = struct {
             self.current_template_invalid_escape = saved_inv;
         }
         try self.advance();
-        return self.current.type;
+        return self.current;
     }
 
     /// Pure token-skipping scan (not a real parse): from `self.current ==
@@ -750,7 +757,17 @@ pub const Parser = struct {
     fn parseExponentiation(self: *Parser) ParseError!*Node {
         const left = try self.parseUnary();
         if (self.current.type != .punct_starstar) return left;
-        if (left.data == .unary) return ParseError.InvalidExponentiationOperand;
+        // ECMA-262 13.6: ExponentiationExpression : UpdateExpression ** ExponentiationExpression.
+        // UpdateExpression (++ / -- pre or post) is allowed as the base;
+        // other UnaryExpressions and AwaitExpression are SyntaxErrors.
+        if (left.data == .unary) {
+            switch (left.data.unary.op) {
+                .pre_inc, .pre_dec, .post_inc, .post_dec => {},
+                else => return ParseError.InvalidExponentiationOperand,
+            }
+        } else if (left.data == .await_expr) {
+            return ParseError.InvalidExponentiationOperand;
+        }
         try self.advance();
         const right = try self.parseExponentiation(); // right-associative
         return self.newNode(left.start, right.end, .{ .binary = .{ .op = .pow, .left = left, .right = right } });
@@ -881,7 +898,7 @@ pub const Parser = struct {
             } else if (allow_calls and self.current.type == .punct_lparen) {
                 const parsed = try self.parseArguments();
                 base = try self.newNode(base.start, parsed.end, .{ .call = .{ .callee = base, .args = parsed.args, .optional = false } });
-            } else if (allow_calls and (self.current.type == .template_no_substitution or self.current.type == .template_head)) {
+            } else if (self.current.type == .template_no_substitution or self.current.type == .template_head) {
                 if (in_optional_chain) return ParseError.UnexpectedToken;
                 if (base.data == .new_expr and base.data.new_expr.args == null) return ParseError.UnexpectedToken;
                 base = try self.parseTaggedTemplate(base);
@@ -1034,11 +1051,12 @@ pub const Parser = struct {
                 // `async function ...` at expression position: hand the
                 // whole thing (async included) to the function hook.
                 if (self.function_hooks) |h| {
-                    if (std.mem.eql(u8, tok.owned_value orelse tok.lexeme, "async") and
-                        try self.peekNextType() == .keyword_function)
-                    {
-                        const result = try h.parseFunctionExpression(h.ctx, self);
-                        return self.newNode(tok.start, result.end, .{ .function_like = result.node });
+                    if ((tok.end - tok.start) == 5 and std.mem.eql(u8, tok.lexeme, "async")) {
+                        const next_tok = try self.peekNextToken();
+                        if (next_tok.type == .keyword_function and !next_tok.had_line_terminator_before) {
+                            const result = try h.parseFunctionExpression(h.ctx, self);
+                            return self.newNode(tok.start, result.end, .{ .function_like = result.node });
+                        }
                     }
                 }
                 const ident_name = tok.owned_value orelse tok.lexeme;

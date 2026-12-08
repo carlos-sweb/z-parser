@@ -128,6 +128,19 @@ test "tagged template: invalid escapes produce null cooked and preserve raw, unt
 
     try helpers.expectParseError("(`\\unicode`)", zparser.ParseError.InvalidEscapeSequence);
     try helpers.expectParseError("`\\8`", zparser.ParseError.InvalidEscapeSequence);
-    try helpers.expectParseError("new tag`a`", zparser.ParseError.UnexpectedToken);
+    try helpers.parseAndCheck("new tag`a`", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .new_expr);
+            try testing.expect(node.data.new_expr.args == null);
+            try testing.expect(node.data.new_expr.callee.data == .tagged_template);
+        }
+    }.check);
+    try helpers.parseAndCheck("new tag`a`(1)", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .new_expr);
+            try testing.expectEqual(@as(usize, 1), node.data.new_expr.args.?.len);
+            try testing.expect(node.data.new_expr.callee.data == .tagged_template);
+        }
+    }.check);
     try helpers.expectParseError("a?.b`x`", zparser.ParseError.UnexpectedToken);
 }
