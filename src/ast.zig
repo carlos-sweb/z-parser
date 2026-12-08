@@ -82,6 +82,8 @@ pub const ObjectLiteralElement = union(enum) {
 };
 
 /// Expression payload. Child nodes and slices share the parser's arena lifetime.
+pub const ImportPhase = enum { evaluation, defer_phase, source };
+
 pub const NodeData = union(enum) {
     number_literal: f64,
     /// Raw digit text (no evaluated value -- there's no BigInt runtime type
@@ -161,7 +163,8 @@ pub const NodeData = union(enum) {
     /// `import.meta` meta-property (ECMA-262 13.3.12.1). Only valid inside
     /// ES Modules (`Parser.import_meta_allowed`).
     import_meta: void,
-    /// Dynamic `import(specifier[, options])` call (ECMA-262 13.3.10).
+    /// Dynamic `import(specifier[, options])` / `import.defer(...)` /
+    /// `import.source(...)` call (ECMA-262 13.3.10 + phase proposals).
     /// Always a CallExpression (never valid as a `new` callee or assignment target).
-    import_call: struct { specifier: *Node, options: ?*Node = null },
+    import_call: struct { specifier: *Node, options: ?*Node = null, phase: ImportPhase = .evaluation },
 };

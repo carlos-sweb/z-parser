@@ -256,3 +256,37 @@ test "await keyword restrictions when await_allowed is true" {
     try testing.expect(n_re.data == .await_expr);
     try testing.expect(n_re.data.await_expr.data == .regex_literal);
 }
+
+test "import.defer() and import.source() phase call expressions" {
+    try helpers.parseAndCheck("import.defer('./a.js')", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .import_call);
+            try testing.expectEqual(zparser.ImportPhase.defer_phase, node.data.import_call.phase);
+            try testing.expect(node.data.import_call.options == null);
+        }
+    }.check);
+    try helpers.parseAndCheck("import.defer('./a.js', opts,)", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .import_call);
+            try testing.expectEqual(zparser.ImportPhase.defer_phase, node.data.import_call.phase);
+            try testing.expect(node.data.import_call.options != null);
+        }
+    }.check);
+    try helpers.parseAndCheck("import.source('./a.js')", {}, struct {
+        fn check(_: void, node: *zparser.Node) !void {
+            try testing.expect(node.data == .import_call);
+            try testing.expectEqual(zparser.ImportPhase.source, node.data.import_call.phase);
+        }
+    }.check);
+
+    try helpers.expectParseError("import.defer", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import.source", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import.defer()", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import.source()", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("new import.defer('./a.js')", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("new import.source('./a.js')", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import.defer(...x)", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import.source(...x)", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import.\\u0064efer('./a.js')", zparser.ParseError.UnexpectedToken);
+    try helpers.expectParseError("import.\\u0073ource('./a.js')", zparser.ParseError.UnexpectedToken);
+}

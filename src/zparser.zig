@@ -24,6 +24,7 @@ pub const AssignOp = ast_mod.AssignOp;
 pub const ObjectProperty = ast_mod.ObjectProperty;
 pub const ObjectLiteralElement = ast_mod.ObjectLiteralElement;
 pub const PropertyKind = ast_mod.PropertyKind;
+pub const ImportPhase = ast_mod.ImportPhase;
 pub const MethodKind = parser_mod.MethodKind;
 
 pub const Parser = parser_mod.Parser;
