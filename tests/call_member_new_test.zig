@@ -223,3 +223,30 @@ test "dynamic import() call syntax and grammar constraints" {
     try helpers.expectParseError("import('./a.js')++", zparser.ParseError.InvalidAssignmentTarget);
     try helpers.expectParseError("++import('./a.js')", zparser.ParseError.InvalidAssignmentTarget);
 }
+
+test "await keyword restrictions when await_allowed is true" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var p_ok = try zparser.Parser.init(alloc, "await 1");
+    p_ok.await_allowed = true;
+    const n_ok = try p_ok.parseExpression();
+    try testing.expect(n_ok.data == .await_expr);
+
+    var p_esc = try zparser.Parser.init(alloc, "\\u0061wait 1");
+    p_esc.await_allowed = true;
+    try testing.expectError(zparser.ParseError.UnexpectedToken, p_esc.parseExpression());
+
+    var p_new = try zparser.Parser.init(alloc, "new await 1");
+    p_new.await_allowed = true;
+    try testing.expectError(zparser.ParseError.UnexpectedToken, p_new.parseExpression());
+
+    var p_sh = try zparser.Parser.init(alloc, "({ await })");
+    p_sh.await_allowed = true;
+    try testing.expectError(zparser.ParseError.UnexpectedToken, p_sh.parseExpression());
+
+    var p_prop = try zparser.Parser.init(alloc, "({ await: 1 }).await");
+    p_prop.await_allowed = true;
+    _ = try p_prop.parseExpression();
+}

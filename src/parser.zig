@@ -761,9 +761,11 @@ pub const Parser = struct {
     fn parseUnary(self: *Parser) ParseError!*Node {
         try self.checkStackDepth();
         // `await` is a contextual identifier that becomes a unary-level
-        // operator only inside async function bodies.
+        // operator only inside async function bodies and ES Modules.
+        // Escaped `\u0061wait` is NOT a valid await keyword (ECMA-262 12.6).
         if (self.await_allowed and self.current.type == .identifier and
-            std.mem.eql(u8, self.current.owned_value orelse self.current.lexeme, "await"))
+            (self.current.end - self.current.start) == 5 and
+            std.mem.eql(u8, self.current.lexeme, "await"))
         {
             const start = self.current.start;
             try self.advance();
@@ -1023,8 +1025,12 @@ pub const Parser = struct {
                         return self.newNode(tok.start, result.end, .{ .function_like = result.node });
                     }
                 }
+                const ident_name = tok.owned_value orelse tok.lexeme;
+                if (self.await_allowed and std.mem.eql(u8, ident_name, "await")) {
+                    return ParseError.UnexpectedToken;
+                }
                 try self.advance();
-                return self.newNode(tok.start, tok.end, .{ .identifier = tok.owned_value orelse tok.lexeme });
+                return self.newNode(tok.start, tok.end, .{ .identifier = ident_name });
             },
             .template_no_substitution, .template_head => return self.parseTemplateLiteral(),
             .regex_literal => {
@@ -1242,10 +1248,16 @@ pub const Parser = struct {
             return self.finishMethodProperty(.method, parsed, false, false);
         }
         if (!parsed.computed and parsed.key.data == .identifier and (self.current.type == .punct_comma or self.current.type == .punct_rbrace)) {
+            if (self.await_allowed and std.mem.eql(u8, parsed.key.data.identifier, "await")) {
+                return ParseError.UnexpectedToken;
+            }
             // Shorthand `{x}` -- value is the same identifier node as the key.
             return .{ .key = parsed.key, .value = parsed.key, .computed = false, .shorthand = true, .kind = .init };
         }
         if (!parsed.computed and parsed.key.data == .identifier and self.current.type == .punct_assign) {
+            if (self.await_allowed and std.mem.eql(u8, parsed.key.data.identifier, "await")) {
+                return ParseError.UnexpectedToken;
+            }
             // CoverInitializedName `{ x = default }` -- valid only inside
             // destructuring assignment targets or for-of/for-in heads;
             // rejected by `parseAssignment` if used as a plain object literal.
