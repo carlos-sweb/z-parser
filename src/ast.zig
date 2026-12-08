@@ -158,4 +158,7 @@ pub const NodeData = union(enum) {
     /// functions, methods, constructors, class field initializers, static
     /// blocks, or direct `eval` within them (`Parser.new_target_allowed`).
     new_target: void,
+    /// `import.meta` meta-property (ECMA-262 13.3.12.1). Only valid inside
+    /// ES Modules (`Parser.import_meta_allowed`).
+    import_meta: void,
 };

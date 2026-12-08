@@ -159,3 +159,24 @@ test "no LineTerminator allowed before postfix ++/-- (ASI restricted production)
         }
     }.check);
 }
+
+test "import.meta meta-property" {
+    try helpers.expectParseError("import.meta", zparser.ParseError.UnexpectedToken);
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var p1 = try zparser.Parser.init(alloc, "import.meta.url");
+    p1.import_meta_allowed = true;
+    const n1 = try p1.parseExpression();
+    try testing.expect(n1.data == .member);
+    try testing.expect(n1.data.member.object.data == .import_meta);
+
+    var p2 = try zparser.Parser.init(alloc, "import.meta = 1");
+    p2.import_meta_allowed = true;
+    try testing.expectError(zparser.ParseError.InvalidAssignmentTarget, p2.parseExpression());
+
+    var p3 = try zparser.Parser.init(alloc, "import.\\u006deta");
+    p3.import_meta_allowed = true;
+    try testing.expectError(zparser.ParseError.UnexpectedToken, p3.parseExpression());
+}

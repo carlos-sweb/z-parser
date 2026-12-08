@@ -353,6 +353,8 @@ pub const Parser = struct {
     /// `new.target` is valid only inside non-arrow function/method/class
     /// field/static-block scopes (and arrows/direct eval nested in them).
     new_target_allowed: bool = false,
+    /// `import.meta` is valid only when parsing with Module goal symbol.
+    import_meta_allowed: bool = false,
     /// Nesting depth inside array/object literals where `CoverInitializedName`
     /// (`{ x = def }`) may temporarily appear until resolved by `=` or `for-of`/`for-in`.
     cover_depth: u32 = 0,
@@ -916,6 +918,18 @@ pub const Parser = struct {
                 }
                 base = try self.newNode(start, end, .{ .new_expr = .{ .callee = callee, .args = args } });
             }
+        } else if (self.current.type == .keyword_import) {
+            const start = self.current.start;
+            try self.advance();
+            if (self.current.type != .punct_dot) return ParseError.UnexpectedToken;
+            try self.advance();
+            if (self.current.type != .identifier or (self.current.end - self.current.start) != 4 or !std.mem.eql(u8, self.current.lexeme, "meta")) {
+                return ParseError.UnexpectedToken;
+            }
+            if (!self.import_meta_allowed) return ParseError.UnexpectedToken;
+            const end = self.current.end;
+            try self.advance();
+            base = try self.newNode(start, end, .{ .import_meta = {} });
         } else {
             base = try self.parsePrimary();
         }
