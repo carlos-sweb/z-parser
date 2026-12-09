@@ -162,3 +162,37 @@ test "new.target meta-property: gated on new_target_allowed, rejects escapes and
     p3.new_target_allowed = true;
     try testing.expectError(zparser.ParseError.InvalidAssignmentTarget, p3.parseExpression());
 }
+
+test "Stage 3 parseDecorator: member, private member, call, and parenthesized forms" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var p1 = try zparser.Parser.init(alloc, "@dec");
+    const n1 = try p1.parseDecorator();
+    try testing.expect(n1.data == .identifier);
+    try testing.expectEqualStrings("dec", n1.data.identifier);
+
+    var p2 = try zparser.Parser.init(alloc, "@ns.yield");
+    const n2 = try p2.parseDecorator();
+    try testing.expect(n2.data == .member);
+    try testing.expectEqualStrings("yield", n2.data.member.property.data.identifier);
+
+    var p3 = try zparser.Parser.init(alloc, "@C.#priv");
+    const n3 = try p3.parseDecorator();
+    try testing.expect(n3.data == .member);
+    try testing.expectEqualStrings("#priv", n3.data.member.property.data.identifier);
+
+    var p4 = try zparser.Parser.init(alloc, "@ns.make(1, 2)");
+    const n4 = try p4.parseDecorator();
+    try testing.expect(n4.data == .call);
+    try testing.expectEqual(@as(usize, 2), n4.data.call.args.len);
+
+    var p5 = try zparser.Parser.init(alloc, "@(a + b)");
+    const n5 = try p5.parseDecorator();
+    try testing.expect(n5.data == .paren);
+    try testing.expect(n5.data.paren.data == .binary);
+
+    var p6 = try zparser.Parser.init(alloc, "@123");
+    try testing.expectError(zparser.ParseError.UnexpectedToken, p6.parseDecorator());
+}

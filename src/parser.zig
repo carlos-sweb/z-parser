@@ -839,6 +839,46 @@ pub const Parser = struct {
         return .{ .args = try args.toOwnedSlice(self.arena), .end = end };
     }
 
+    /// Parses a TC39 Stage 3 Decorator (`@ DecoratorMemberExpression`,
+    /// `@ DecoratorCallExpression`, or `@ DecoratorParenthesizedExpression`).
+    pub fn parseDecorator(self: *Parser) ParseError!*Node {
+        try self.checkStackDepth();
+        _ = try self.expect(.punct_at);
+        if (self.current.type == .punct_lparen) {
+            const start = self.current.start;
+            try self.advance();
+            const saved_cover = self.cover_depth;
+            self.cover_depth = 0;
+            defer self.cover_depth = saved_cover;
+            const expr = try self.parseExpression();
+            const end = self.current.end;
+            _ = try self.expect(.punct_rparen);
+            return self.newNode(start, end, .{ .paren = expr });
+        }
+        const tok = self.current;
+        if (tok.type != .identifier) return ParseError.UnexpectedToken;
+        const ident_name = tok.owned_value orelse tok.lexeme;
+        if (self.await_allowed and std.mem.eql(u8, ident_name, "await")) {
+            return ParseError.UnexpectedToken;
+        }
+        try self.advance();
+        var base = try self.newNode(tok.start, tok.end, .{ .identifier = ident_name });
+        while (self.current.type == .punct_dot) {
+            try self.advance();
+            const prop = try self.parsePropertyNameAfterDot();
+            base = try self.newNode(base.start, prop.end, .{
+                .member = .{ .object = base, .property = prop, .computed = false, .optional = false },
+            });
+        }
+        if (self.current.type == .punct_lparen) {
+            const parsed = try self.parseArguments();
+            base = try self.newNode(base.start, parsed.end, .{
+                .call = .{ .callee = base, .args = parsed.args, .optional = false },
+            });
+        }
+        return base;
+    }
+
     fn parsePropertyNameAfterDot(self: *Parser) ParseError!*Node {
         const tok = self.current;
         // A `#name` private member access (`this.#x`, `obj?.#y`). The
@@ -1088,7 +1128,7 @@ pub const Parser = struct {
                 const result = try h.parseFunctionExpression(h.ctx, self);
                 return self.newNode(tok.start, result.end, .{ .function_like = result.node });
             } else return ParseError.UnexpectedToken,
-            .keyword_class => if (self.function_hooks) |h| {
+            .keyword_class, .punct_at => if (self.function_hooks) |h| {
                 const result = try h.parseClassExpression(h.ctx, self);
                 return self.newNode(tok.start, result.end, .{ .class_like = result.node });
             } else return ParseError.UnexpectedToken,
